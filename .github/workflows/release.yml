@@ -1,0 +1,37 @@
+# 发布到 npm：推送 v* 标签即自动发版（Trusted Publisher / OIDC，零 secret）
+# 首次使用前，请先在 https://www.npmjs.com/package/@zfgcta/dsh-annotate/access
+# 的 Trusted Publishers 里添加一条 GitHub Actions：
+#   Organization or user : HelloQingTao
+#   Repository           : dsh-annotate-fork
+#   Workflow filename    : release.yml
+#   Environment name     : （留空）
+#   Allowed actions      : 勾选 Allow npm publish
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch: # 手动重跑；版本已存在的 tag 重跑仍会失败
+
+permissions:
+  contents: read
+  id-token: write # 关键：OIDC token 换发布凭据
+
+jobs:
+  release:
+    runs-on: ubuntu-latest # 必须是 GitHub-hosted runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      # tag 与 package.json 版本不一致会发错版本，先拦
+      - name: The tag and package.json must agree
+        run: |
+          declared="v$(node -p "require('./package.json').version")"
+          if [ "$declared" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match package.json ($declared)"
+            exit 1
+          fi
+      - run: npm publish --access public

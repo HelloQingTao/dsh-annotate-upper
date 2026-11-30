@@ -2,7 +2,7 @@
 # 首次使用前，请先在 https://www.npmjs.com/package/dsh-annotate-upper/access
 # 的 Trusted Publishers 里添加一条 GitHub Actions：
 #   Organization or user : HelloQingTao
-#   Repository           : dsh-annotate-fork
+#   Repository           : dsh-annotate-upper
 #   Workflow filename    : release.yml
 #   Environment name     : （留空）
 #   Allowed actions      : 勾选 Allow npm publish

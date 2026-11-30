@@ -1,6 +1,6 @@
 {
   "name": "dsh-annotate-upper",
-  "version": "0.1.15-fork.1",
+  "version": "0.1.15",
   "description": "Element annotation and review panel for the DeepSeek Harness Desktop and web client: pick UI elements in a live app preview, write notes, and send them to the conversation as one structured block",
   "type": "module",
   "license": "MIT",
@@ -19,11 +19,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/HelloQingTao/dsh-annotate-fork.git"
+    "url": "git+https://github.com/HelloQingTao/dsh-annotate-upper.git"
   },
-  "homepage": "https://github.com/HelloQingTao/dsh-annotate-fork#readme",
+  "homepage": "https://github.com/HelloQingTao/dsh-annotate-upper#readme",
   "bugs": {
-    "url": "https://github.com/HelloQingTao/dsh-annotate-fork/issues"
+    "url": "https://github.com/HelloQingTao/dsh-annotate-upper/issues"
   },
   "author": "qinjing <alaliqing@gmail.com>",
   "keywords": [

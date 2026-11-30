@@ -4,17 +4,17 @@
 
 Element annotation and review panel for the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) Desktop and web client. Open a local app you are already running, click the elements you want changed, write a note on each, and send the whole review to the conversation as one structured block.
 
-> This package (`dsh-annotate-upper`) is a fork of [alaliqing/dsh-annotate](https://github.com/alaliqing/dsh-annotate), maintained at [HelloQingTao/dsh-annotate-upper](https://github.com/HelloQingTao/dsh-annotate-upper).
+Based on [dsh-annotate](https://github.com/alaliqing/dsh-annotate).
 
 ## Install
 
 With the Desktop or web CLI and Node.js 20+ available:
 
 ```sh
-dsh plugin --profile desktop add dsh-annotate-upper@0.1.15
+dsh plugin --profile desktop add dsh-annotate-upper
 ```
 
-Replace `desktop` with your profile name if needed. After the current task finishes, restart that profile and refresh the browser, then open **Annotations** from the right sidebar (or press `⌘/Ctrl⇧B`).
+Omit the version to get the latest release; pin it with `@x.y.z` if you need a fixed one. Replace `desktop` with your profile name if needed. After the current task finishes, restart that profile and refresh the browser, then open **Annotations** from the right sidebar (or press `⌘/Ctrl⇧B`).
 
 ## What you get
 
@@ -50,17 +50,17 @@ MIT.
 
 用于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 桌面端与 Web 客户端的「页面批注」面板。打开一个你正在运行的本地应用，点选想改的元素，逐个写批注，然后把整份批注作为一条结构化信息发回会话。
 
-> 本包（`dsh-annotate-upper`）是 [alaliqing/dsh-annotate](https://github.com/alaliqing/dsh-annotate) 的 fork，维护在 [HelloQingTao/dsh-annotate-upper](https://github.com/HelloQingTao/dsh-annotate-upper)。
+基于 [dsh-annotate](https://github.com/alaliqing/dsh-annotate)。
 
 ### 安装
 
 需要桌面端或 Web 的 CLI 以及 Node.js 20+：
 
 ```sh
-dsh plugin --profile desktop add dsh-annotate-upper@0.1.15
+dsh plugin --profile desktop add dsh-annotate-upper
 ```
 
-如果你用的 profile 不叫 `desktop`，把命令里的 `desktop` 换成你的 profile 名。当前任务结束后重启该 profile 并刷新浏览器，然后在右侧栏打开 **Annotations**（或按 `⌘/Ctrl⇧B`）。
+不写版本号即安装最新版；需要固定版本时加 `@x.y.z`。如果你用的 profile 不叫 `desktop`，把命令里的 `desktop` 换成你的 profile 名。当前任务结束后重启该 profile 并刷新浏览器，然后在右侧栏打开 **Annotations**（或按 `⌘/Ctrl⇧B`）。
 
 ### 功能
 

@@ -1,5 +1,5 @@
 {
-  "name": "@zfgcta/dsh-annotate",
+  "name": "dsh-annotate-upper",
   "version": "0.1.15-fork.1",
   "description": "Element annotation and review panel for the DeepSeek Harness Desktop and web client: pick UI elements in a live app preview, write notes, and send them to the conversation as one structured block",
   "type": "module",
@@ -35,7 +35,8 @@
     "devtools"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "dsh": ">=0.2.0-rc.2 <0.3.0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.0.4"

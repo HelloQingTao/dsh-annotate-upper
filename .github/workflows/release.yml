@@ -1,5 +1,5 @@
 # 发布到 npm：推送 v* 标签即自动发版（Trusted Publisher / OIDC，零 secret）
-# 首次使用前，请先在 https://www.npmjs.com/package/@zfgcta/dsh-annotate/access
+# 首次使用前，请先在 https://www.npmjs.com/package/dsh-annotate-upper/access
 # 的 Trusted Publishers 里添加一条 GitHub Actions：
 #   Organization or user : HelloQingTao
 #   Repository           : dsh-annotate-fork

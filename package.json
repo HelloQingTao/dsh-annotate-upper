@@ -46,6 +46,9 @@
       "optional": true
     }
   },
+  "dependencies": {
+    "parse5": "^7.1.2"
+  },
   "publishConfig": {
     "access": "public"
   },

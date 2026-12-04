@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>页面批注 · 独立窗口</title>
+<style>
+:root{--bg:#fff;--ink:#1f2328;--line:#e3e8f0;--mut:#6b7280;--hov:#eef2f8;--acc:#2563eb;--acc-weak:#eaf1ff}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{font:12.5px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+.icon{width:15px;height:15px;display:inline-block;vertical-align:middle}
+
+/* ---------- 悬浮药丸标注栏（紧凑） ---------- */
+.dock{position:absolute;left:14px;top:12px;z-index:8;display:flex;align-items:center;gap:3px;padding:3px 5px;border-radius:999px;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid #e3e8f0;box-shadow:0 6px 20px rgba(20,30,50,.14);max-width:calc(100% - 22px);user-select:none;-webkit-user-select:none}
+.dock.dragging{box-shadow:0 10px 28px rgba(20,30,50,.22)}
+.grip{flex:none;width:16px;height:28px;padding:0;border:0;background:transparent;color:#b3bccb;cursor:grab;display:inline-grid;place-items:center;border-radius:7px;touch-action:none}
+.grip:hover{background:var(--hov);color:#5b6a82}
+.grip:active{cursor:grabbing}
+.collapse{flex:none;width:22px;height:28px;padding:0;border:0;background:transparent;color:#9aa6b6;display:inline-grid;place-items:center;cursor:pointer;border-radius:7px}
+.collapse:hover{background:var(--hov);color:#5b6a82}
+.brand{display:flex;align-items:center;gap:6px;font-weight:700;font-size:12px;white-space:nowrap;padding:0 5px 0 2px}
+.rdot{width:7px;height:7px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2.5px var(--acc-weak);flex:none}
+.ico{width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:50%;background:transparent;color:#3a4654;display:inline-grid;place-items:center;cursor:pointer;transition:background .12s,color .12s}
+.ico:hover{background:var(--hov)}
+.ico.on{background:var(--acc-weak);color:var(--acc)}
+.sep{width:1px;height:16px;background:#e3e8f0;margin:0 2px;flex:none}
+.addr{display:flex;align-items:center;gap:4px;height:28px;border:1px solid var(--line);border-radius:999px;background:#fff;padding:0 5px 0 9px;flex:1 1 190px;min-width:130px;max-width:300px}
+.addr input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:inherit;font:12px/1 inherit}
+.addr .go{flex:none;height:22px;padding:0 8px;border:0;border-radius:999px;background:var(--acc);color:#fff;font:11.5px/1 inherit;cursor:pointer}
+.addr .go:hover{filter:brightness(.96)}
+.rd{flex:none;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:transparent;color:#6b7686;display:inline-grid;place-items:center;cursor:pointer}
+.rd:hover{background:var(--hov)}
+.cnt{font-size:10.5px;color:var(--mut);font-weight:700;white-space:nowrap;padding:0 2px}
+.send{flex:none;width:28px;height:28px;border:0;border-radius:50%;background:var(--acc);color:#fff;display:inline-grid;place-items:center;cursor:pointer;box-shadow:0 2px 7px rgba(37,99,235,.32)}
+.send:hover{filter:brightness(.96)}
+
+/* collapsed FAB（同位置、可拖动） */
+.fab{position:absolute;left:14px;top:12px;z-index:8;display:none;align-items:center;gap:6px;height:30px;padding:0 10px 0 8px;border-radius:999px;border:1px solid #e3e8f0;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);box-shadow:0 6px 18px rgba(20,30,50,.16);color:var(--ink);font:12px/1 inherit;font-weight:700;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
+.fab:hover{background:#fff}
+.fab.dragging{cursor:grabbing;box-shadow:0 10px 26px rgba(20,30,50,.24)}
+.fab .rdot{width:7px;height:7px;box-shadow:0 0 0 2.5px var(--acc-weak)}
+.fab .fbadge{font-size:10.5px;font-weight:700;color:#fff;background:var(--acc);border-radius:20px;padding:0 6px;line-height:16px}
+body.collapsed .dock{display:none}
+body.collapsed .fab{display:inline-flex}
+
+/* ---------- stage ---------- */
+.stage{flex:1;min-height:0;position:relative;background:#f6f7f9;overflow:hidden}
+.stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--mut);text-align:center;padding:20px}
+.empty .row{display:flex;gap:6px;width:min(520px,80%)}
+.empty input{flex:1;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:8px}
+.empty button{height:34px;padding:0 14px;border:0;border-radius:8px;background:var(--acc);color:#fff;cursor:pointer}
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:#1f2328;color:#fff;padding:7px 12px;border-radius:8px;font-size:12px;opacity:0;transition:opacity .18s;pointer-events:none;z-index:10}
+.toast.show{opacity:.95}
+.drawer{position:absolute;top:0;right:0;bottom:0;width:320px;max-width:85%;background:#fff;border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(0,0,0,.08);transform:translateX(101%);transition:transform .18s;display:flex;flex-direction:column;z-index:9}
+.drawer.open{transform:none}
+.drawer h3{margin:0;padding:10px 12px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.drawer .list{flex:1;overflow:auto;padding:8px}
+.anno{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
+.anno .lbl{font-size:11px;color:var(--mut);margin-bottom:5px;word-break:break-all}
+.anno textarea{width:100%;min-height:54px;resize:vertical;border:1px solid var(--line);border-radius:6px;padding:6px;font:12px/1.4 inherit;color:inherit}
+.anno .foot{display:flex;justify-content:flex-end;margin-top:6px;gap:6px}
+.anno .foot button{height:26px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <!-- 悬浮药丸标注栏 -->
+  <div class="dock" id="dock">
+    <button class="grip" id="grip" title="按住拖动到任意位置">
+      <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>
+    </button>
+    <button class="collapse" id="collapse" title="收起" aria-label="收起"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 15l6-6 6 6"/></svg></button>
+    <span class="brand"><span class="rdot"></span>页面批注</span>
+    <button class="ico" id="mark" title="标注：点击页面元素写批注" aria-label="标注">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+    </button>
+    <button class="ico" id="edit" title="编辑已有批注" aria-label="编辑">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4v16h16v-7"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>
+    </button>
+    <span class="sep"></span>
+    <div class="addr">
+      <input id="url" placeholder="本地服务地址…" spellcheck="false">
+      <button class="go" id="go" title="打开这个地址">打开</button>
+      <button class="rd" id="reload" title="刷新" aria-label="刷新"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></button>
+    </div>
+    <span class="cnt" id="count">0 条</span>
+    <button class="send" id="send" title="把批注发送到 DSH 输入框" aria-label="发送到输入框">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
+    </button>
+  </div>
+
+  <!-- 收起后的悬浮球（同位置、可拖动） -->
+  <button class="fab" id="fab" title="拖动可移动，点击展开">
+    <span class="rdot"></span>页面批注<span class="fbadge" id="fabcount">0</span>
+  </button>
+
+  <div class="empty" id="empty">
+    <div>在系统浏览器里直接标注本地页面 — 点「标注」，点元素写批注，再「发送到输入框」</div>
+    <div class="row"><input id="url2" placeholder="http://127.0.0.1:3000"><button id="go2">打开</button></div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <aside class="drawer" id="drawer"><h3><span>批注列表</span><span id="drawercount" style="font-size:11px"></span></h3><div class="list" id="list"></div></aside>
+</div>
+<script>
+(function(){
+  var qs = new URLSearchParams(location.search);
+  var sid = qs.get('sid') || '';
+  var initialUrl = qs.get('url') || '';
+  var stage = document.getElementById('stage');
+  var dock = document.getElementById('dock');
+  var fab = document.getElementById('fab');
+  var grip = document.getElementById('grip');
+  var empty = document.getElementById('empty');
+  var drawer = document.getElementById('drawer');
+  var listEl = document.getElementById('list');
+  var toastEl = document.getElementById('toast');
+  var countEl = document.getElementById('count');
+  var fabCount = document.getElementById('fabcount');
+  var drawerCount = document.getElementById('drawercount');
+  var frame = null, previewOrigin = '', currentUrl = initialUrl;
+  var annotations = [];
+  var POS_KEY='dsh-standalone-dock-pos', COLL_KEY='dsh-standalone-collapsed';
+  var DEF_L=14, DEF_T=12;
+
+  function clamp(v,min,max){ return Math.max(min, Math.min(max, v)) }
+  function stageSize(){ return { w: stage.clientWidth, h: stage.clientHeight } }
+  var curPos = (function(){ try { var p=JSON.parse(localStorage.getItem(POS_KEY)||'null'); if(p && typeof p.left==='number') return {left:p.left, top:p.top} } catch(e){} return {left:DEF_L, top:DEF_T} })();
+  function readCollapsed(){ try { return localStorage.getItem(COLL_KEY)==='1' } catch(e){ return false } }
+
+  function api(method, args){
+    return fetch('/__dsh-annotate/api', { method:'POST', headers:{'Content-Type':'application/json'}, signal: AbortSignal.timeout(20000), body: JSON.stringify({method:method, args: args||{}}) }).then(function(r){return r.json()}).catch(function(e){return {ok:false,error:String((e&&e.message)||e)}})
+  }
+  function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(function(){toastEl.classList.remove('show')},2200) }
+  function setCount(){ countEl.textContent = annotations.length + ' 条'; fabCount.textContent = annotations.length; drawerCount.textContent = annotations.length + ' 条'; renderList() }
+
+  function ensureFrame(){
+    if (frame) return frame
+    frame = document.createElement('iframe')
+    frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals')
+    stage.appendChild(frame)
+    return frame
+  }
+  function postToOverlay(msg){
+    if (!frame || !previewOrigin) return
+    try { frame.contentWindow.postMessage(msg, previewOrigin) } catch(e){}
+  }
+  function openUrl(url){
+    url = String(url||'').trim(); if(!url) return
+    currentUrl = url
+    document.getElementById('url').value = url
+    empty.style.display='none'
+    ensureFrame()
+    api('preview', { sid: sid, url: url, parentOrigin: location.origin, lease: (crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) }).then(function(pv){
+      if(!pv || !pv.ok){ toast('打开失败：' + ((pv&&pv.hint&&(pv.hint.web||pv.hint.desktop)) || (pv&&pv.error) || '未知错误')); empty.style.display=''; return }
+      previewOrigin = pv.origin
+      frame.src = pv.url
+    })
+  }
+  function sendToInput(){
+    if(!annotations.length){ toast('还没有批注'); return }
+    var payload = { sid: sid, url: currentUrl, viewport: { w: window.innerWidth, h: window.innerHeight }, annotations: annotations }
+    api('standalonePush', payload).then(function(r){
+      if(r && r.ok){ toast('已发送到 DSH 输入框'); } else { toast('发送失败：' + ((r&&r.error)||'未知')) }
+    })
+  }
+
+  /* ---------- 位置（收起/展开同位置） + 拖动 ---------- */
+  function place(el, pos){
+    pos = pos || curPos
+    var sz = stageSize(), w = el.offsetWidth || 160, h = el.offsetHeight || 30
+    var left = clamp(pos.left, 0, Math.max(0, sz.w - w))
+    var top = clamp(pos.top, 0, Math.max(0, sz.h - h))
+    el.style.transform = 'none'; el.style.left = left + 'px'; el.style.top = top + 'px'
+    return { left: left, top: top }
+  }
+  function makeDraggable(el, handle, onTap){
+    var st = null
+    handle.addEventListener('pointerdown', function(e){
+      if (e.button !== undefined && e.button !== 0) return
+      var sr = stage.getBoundingClientRect(), r = el.getBoundingClientRect()
+      st = { dx: e.clientX - r.left, dy: e.clientY - r.top, sr: sr, moved: false }
+      el.classList.add('dragging')
+      try { handle.setPointerCapture(e.pointerId) } catch(_){}
+      if (handle === fab) e.preventDefault()
+    })
+    handle.addEventListener('pointermove', function(e){
+      if (!st) return
+      var sz = stageSize(), w = el.offsetWidth, h = el.offsetHeight
+      var left = clamp(e.clientX - st.sr.left - st.dx, 0, Math.max(0, sz.w - w))
+      var top = clamp(e.clientY - st.sr.top - st.dy, 0, Math.max(0, sz.h - h))
+      el.style.transform = 'none'; el.style.left = left + 'px'; el.style.top = top + 'px'
+      curPos = { left: left, top: top }; st.moved = true
+    })
+    function up(){
+      if (!st) return
+      var moved = st.moved; st = null; el.classList.remove('dragging')
+      if (moved) { try { localStorage.setItem(POS_KEY, JSON.stringify(curPos)) } catch(e){} }
+      else if (typeof onTap === 'function') { onTap() }
+    }
+    handle.addEventListener('pointerup', up)
+    handle.addEventListener('pointercancel', function(){ if (st) { st = null; el.classList.remove('dragging') } })
+  }
+  function setCollapsed(v){
+    document.body.classList.toggle('collapsed', !!v)
+    try { localStorage.setItem(COLL_KEY, v ? '1' : '0') } catch(e){}
+    requestAnimationFrame(function(){ curPos = place(v ? fab : dock, curPos) })
+  }
+  document.getElementById('collapse').addEventListener('click', function(){ setCollapsed(true) })
+  makeDraggable(dock, grip, null)
+  makeDraggable(fab, fab, function(){ setCollapsed(false) })
+  window.addEventListener('resize', function(){ place(document.body.classList.contains('collapsed') ? fab : dock, curPos) })
+
+  /* ---------- 面板交互 ---------- */
+  document.getElementById('mark').addEventListener('click', function(){ postToOverlay({source:'dsh-annotate-panel', type:'toggle-mode'}) })
+  document.getElementById('edit').addEventListener('click', function(){ drawer.classList.toggle('open') })
+  document.getElementById('send').addEventListener('click', function(){ sendToInput() })
+  document.getElementById('go').addEventListener('click', function(){ openUrl(document.getElementById('url').value) })
+  document.getElementById('url').addEventListener('keydown', function(e){ if(e.key==='Enter') openUrl(this.value) })
+  document.getElementById('reload').addEventListener('click', function(){ postToOverlay({source:'dsh-annotate-panel', type:'reload'}) })
+  var go2=document.getElementById('go2');
+  if(go2){ go2.addEventListener('click', function(){ openUrl(document.getElementById('url2').value) }); document.getElementById('url2').addEventListener('keydown', function(e){ if(e.key==='Enter') openUrl(this.value) }) }
+
+  function renderList(){
+    if(!listEl) return
+    if(!annotations.length){ listEl.innerHTML = '<div style="color:#6b7280;font-size:12px;padding:6px">暂无批注。点「标注」后点击页面元素即可。</div>'; return }
+    listEl.innerHTML=''
+    annotations.forEach(function(ann, i){
+      var d=document.createElement('div'); d.className='anno'
+      var lbl=document.createElement('div'); lbl.className='lbl'; lbl.textContent=(i+1)+'. '+(ann.ariaLabel||ann.text||ann.component||ann.tag||ann.selector||'元素')
+      var ta=document.createElement('textarea'); ta.value=ann.comment||''
+      var foot=document.createElement('div'); foot.className='foot'
+      var del=document.createElement('button'); del.textContent='删除'
+      var save=document.createElement('button'); save.textContent='保存'
+      save.addEventListener('click', function(){ ann.comment=ta.value; postToOverlay({source:'dsh-annotate-panel', type:'restore', annotations: annotations.slice()}); toast('已更新'); })
+      del.addEventListener('click', function(){ annotations = annotations.filter(function(a){return a!==ann}); setCount(); postToOverlay({source:'dsh-annotate-panel', type:'restore', annotations: annotations.slice()}) })
+      foot.appendChild(del); foot.appendChild(save)
+      d.appendChild(lbl); d.appendChild(ta); d.appendChild(foot)
+      listEl.appendChild(d)
+    })
+  }
+
+  window.addEventListener('message', function(event){
+    if(previewOrigin && event.origin !== previewOrigin) return
+    var data = event.data; if(!data) return
+    if(data.source === 'dsh-annotate-overlay'){
+      if(data.type==='ready'){ postToOverlay({source:'dsh-annotate-panel', type:'restore', annotations: annotations.slice()}); setCount(); return }
+      if(data.type==='changed'){ annotations = Array.isArray(data.annotations)?data.annotations:[]; setCount(); return }
+      if(data.type==='mode'){ var on = data.mode && data.mode!=='idle'; document.getElementById('mark').classList.toggle('on', !!on); return }
+      if(data.type==='send'){ annotations = Array.isArray(data.annotations)?data.annotations:annotations; setCount(); sendToInput(); return }
+      return
+    }
+    if(data.source === 'dsh-annotate-page' && data.type==='navigated' && data.url){ currentUrl = data.url; document.getElementById('url').value=data.url; return }
+  })
+
+  // 初始化
+  requestAnimationFrame(function(){
+    var collapsed = readCollapsed()
+    document.body.classList.toggle('collapsed', collapsed)
+    curPos = place(collapsed ? fab : dock, curPos)
+  })
+  if(initialUrl) openUrl(initialUrl)
+  setCount()
+})();
+</script>
+</body>
+</html>

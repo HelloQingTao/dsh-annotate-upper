@@ -129,8 +129,9 @@ body.collapsed .fab{display:inline-flex}
   var curPos = (function(){ try { var p=JSON.parse(localStorage.getItem(POS_KEY)||'null'); if(p && typeof p.left==='number') return {left:p.left, top:p.top} } catch(e){} return {left:DEF_L, top:DEF_T} })();
   function readCollapsed(){ try { return localStorage.getItem(COLL_KEY)==='1' } catch(e){ return false } }
 
+  var TOKEN = (function(){ try { return new URLSearchParams(location.search).get('t') || '' } catch(e){ return '' } })();
   function api(method, args){
-    return fetch('/__dsh-annotate/api', { method:'POST', headers:{'Content-Type':'application/json'}, signal: AbortSignal.timeout(20000), body: JSON.stringify({method:method, args: args||{}}) }).then(function(r){return r.json()}).catch(function(e){return {ok:false,error:String((e&&e.message)||e)}})
+    return fetch('/__dsh-annotate/api', { method:'POST', headers:{'Content-Type':'application/json','x-dsh-annotate-token': TOKEN}, signal: AbortSignal.timeout(20000), body: JSON.stringify({method:method, args: args||{}}) }).then(function(r){return r.json()}).catch(function(e){return {ok:false,error:String((e&&e.message)||e)}})
   }
   function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(function(){toastEl.classList.remove('show')},2200) }
   function setCount(){ countEl.textContent = annotations.length + ' 条'; fabCount.textContent = annotations.length; drawerCount.textContent = annotations.length + ' 条'; renderList() }

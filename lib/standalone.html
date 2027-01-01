@@ -79,6 +79,9 @@ body.collapsed .fab{display:inline-flex}
     <button class="ico" id="edit" title="编辑已有批注" aria-label="编辑">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4v16h16v-7"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>
     </button>
+    <button class="ico" id="editmode" title="编辑模式：点击元素改文案或删除（直接写回本地 HTML 文件）" aria-label="编辑文字">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L18.5 9.5a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4 16z"/></svg>
+    </button>
     <span class="sep"></span>
     <div class="addr">
       <input id="url" placeholder="本地服务地址…" spellcheck="false">
@@ -86,6 +89,9 @@ body.collapsed .fab{display:inline-flex}
       <button class="rd" id="reload" title="刷新" aria-label="刷新"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></button>
     </div>
     <span class="cnt" id="count">0 条</span>
+    <button class="ico" id="copy" title="复制要发送到输入框的草稿到剪贴板" aria-label="复制草稿">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+    </button>
     <button class="send" id="send" title="把批注发送到 DSH 输入框" aria-label="发送到输入框">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
     </button>
@@ -120,6 +126,7 @@ body.collapsed .fab{display:inline-flex}
   var fabCount = document.getElementById('fabcount');
   var drawerCount = document.getElementById('drawercount');
   var frame = null, previewOrigin = '', currentUrl = initialUrl;
+  var previewProxyOrigin = '';
   var annotations = [];
   var POS_KEY='dsh-standalone-dock-pos', COLL_KEY='dsh-standalone-collapsed';
   var DEF_L=14, DEF_T=12;
@@ -131,7 +138,7 @@ body.collapsed .fab{display:inline-flex}
 
   var TOKEN = (function(){ try { return new URLSearchParams(location.search).get('t') || '' } catch(e){ return '' } })();
   function api(method, args){
-    return fetch('/__dsh-annotate/api', { method:'POST', headers:{'Content-Type':'application/json','x-dsh-annotate-token': TOKEN}, signal: AbortSignal.timeout(20000), body: JSON.stringify({method:method, args: args||{}}) }).then(function(r){return r.json()}).catch(function(e){return {ok:false,error:String((e&&e.message)||e)}})
+    return fetch('/__dsh-annotate/api', { method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8','x-dsh-annotate-token': TOKEN}, signal: AbortSignal.timeout(20000), body: JSON.stringify({method:method, args: args||{}}) }).then(function(r){return r.json()}).catch(function(e){return {ok:false,error:String((e&&e.message)||e)}})
   }
   function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(function(){toastEl.classList.remove('show')},2200) }
   function setCount(){ countEl.textContent = annotations.length + ' 条'; fabCount.textContent = annotations.length; drawerCount.textContent = annotations.length + ' 条'; renderList() }
@@ -147,24 +154,96 @@ body.collapsed .fab{display:inline-flex}
     if (!frame || !previewOrigin) return
     try { frame.contentWindow.postMessage(msg, previewOrigin) } catch(e){}
   }
+  function isSameOriginUrl(u){
+    try { return new URL(u, location.href).origin === location.origin } catch(e){ return false }
+  }
   function openUrl(url){
     url = String(url||'').trim(); if(!url) return
     currentUrl = url
     document.getElementById('url').value = url
     empty.style.display='none'
+    // 独立窗口永远用内嵌帧预览：宿主给的预览地址虽然和本页同源，但整页跳进去会
+    // 丢掉工具栏（编辑/发送/切页按钮都不在了），所以一律走 iframe。
+    openPreviewFrame(url)
+  }
+  // 在独立窗口内嵌套一个「带浮层」的预览帧。预览地址每次都由宿主现发，不能凭空
+  // 拼路径；iframe 与宿主同源，浮层消息因此能在本页内直接转交。
+  function openPreviewFrame(url){
     ensureFrame()
     api('preview', { sid: sid, url: url, parentOrigin: location.origin, lease: (crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) }).then(function(pv){
       if(!pv || !pv.ok){ toast('打开失败：' + ((pv&&pv.hint&&(pv.hint.web||pv.hint.desktop)) || (pv&&pv.error) || '未知错误')); empty.style.display=''; return }
       previewOrigin = pv.origin
+      previewProxyOrigin = pv.origin
       frame.src = pv.url
+      var info = url
+      api('standaloneSaveState', { sid: sid, url: info, origin: pv.origin }).then(function(){})
     })
   }
   function sendToInput(){
     if(!annotations.length){ toast('还没有批注'); return }
     var payload = { sid: sid, url: currentUrl, viewport: { w: window.innerWidth, h: window.innerHeight }, annotations: annotations }
-    api('standalonePush', payload).then(function(r){
+    // 只把真正要发给模型的批注送过去（payloadBlock 用的是 comment 字段），
+    // 附上格式化好的整段草稿供输入框直接写入。
+    var sendAnnotations = annotations.map(function(a){ return Object.assign({}, a, { comment: a.comment == null ? '' : String(a.comment), text: a.comment == null ? '' : String(a.comment) }) })
+    api('standalonePush', Object.assign({}, payload, { annotations: sendAnnotations })).then(function(r){
       if(r && r.ok){ toast('已发送到 DSH 输入框'); } else { toast('发送失败：' + ((r&&r.error)||'未知')) }
     })
+  }
+  function compactText(value, max){
+    var text = String(value || '').replace(/\s+/g, ' ').trim()
+    return text.length > max ? text.slice(0, max - 1) + '…' : text
+  }
+  function payloadOf(ann, index, viewport){
+    // 与 DSH 面板 payloadBlock 的格式保持一致，复制出来就是会写入输入框的草稿。
+    var comment = String(ann.comment || '').replace(/\n/g, '\n   ')
+    var lines = [(index + 1) + '. ' + comment]
+    var label = compactText(ann.ariaLabel || ann.alt || ann.text || ann.name || ann.component, 64)
+    var selector = String(ann.selector || '')
+    var unique = !!selector && ann.selectorMatches === 1
+    var status = ''
+    if(!selector) status = '（无选择器，需核对）'
+    else if(ann.selectorMatches > 1) status = '（匹配 ' + ann.selectorMatches + ' 个，需核对）'
+    else if(ann.selectorMatches === 0) status = '（未命中，需核对）'
+    else if(ann.selectorMatches === -1) status = '（选择器无效，需核对）'
+    else if(!unique) status = '（匹配未确认，需核对）'
+    lines.push('   元素：' + selector + status + (label ? ' · “' + label + '”' : ''))
+    if(!unique){
+      var anchors = [ann.tag || 'element']
+      if(ann.role && ann.role !== ann.tag) anchors.push('role=' + ann.role)
+      if(ann.testId) anchors.push(ann.testId)
+      if(ann.name) anchors.push('name=' + JSON.stringify(compactText(ann.name, 64)))
+      if(ann.component) anchors.push('component=' + compactText(ann.component, 64))
+      var rect = ann.rect
+      if(rect && ['x','y','w','h'].every(function(k){ return Number.isFinite(rect[k]) })) anchors.push(rect.w + '×' + rect.h + ' @ (' + rect.x + ', ' + rect.y + ')')
+      var size = ann.viewport || viewport
+      if(size && size.w && size.h) anchors.push('视口 ' + size.w + '×' + size.h)
+      lines.push('   核对：' + anchors.join(' · '))
+    }
+    return lines.join('\n')
+  }
+  function draftText(){
+    if(!annotations.length) return ''
+    var head = '页面批注 · ' + currentUrl + '（' + annotations.length + ' 条）'
+    var viewport = { w: window.innerWidth, h: window.innerHeight }
+    return head + '\n' + annotations.map(function(a, i){ return payloadOf(a, i, viewport) }).join('\n\n')
+  }
+  function legacyCopy(text){
+    try {
+      var ta = document.createElement('textarea')
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'
+      document.body.appendChild(ta); ta.select()
+      var ok = document.execCommand('copy'); ta.remove(); return ok
+    } catch(e){ return false }
+  }
+  function copyDraft(){
+    var text = draftText()
+    if(!text){ toast('还没有批注'); return }
+    function done(){ toast('已复制草稿到剪贴板') }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done).catch(function(){ toast(legacyCopy(text) ? '已复制草稿到剪贴板' : '复制失败，请手动选择') })
+    } else {
+      toast(legacyCopy(text) ? '已复制草稿到剪贴板' : '复制失败，请手动选择')
+    }
   }
 
   /* ---------- 位置（收起/展开同位置） + 拖动 ---------- */
@@ -216,7 +295,10 @@ body.collapsed .fab{display:inline-flex}
   /* ---------- 面板交互 ---------- */
   document.getElementById('mark').addEventListener('click', function(){ postToOverlay({source:'dsh-annotate-panel', type:'toggle-mode'}) })
   document.getElementById('edit').addEventListener('click', function(){ drawer.classList.toggle('open') })
+  var editingMode = false
+  document.getElementById('editmode').addEventListener('click', function(){ postToOverlay({source:'dsh-annotate-panel', type:'set-mode', mode: editingMode ? 'idle' : 'editing'}) })
   document.getElementById('send').addEventListener('click', function(){ sendToInput() })
+  document.getElementById('copy').addEventListener('click', function(){ copyDraft() })
   document.getElementById('go').addEventListener('click', function(){ openUrl(document.getElementById('url').value) })
   document.getElementById('url').addEventListener('keydown', function(e){ if(e.key==='Enter') openUrl(this.value) })
   document.getElementById('reload').addEventListener('click', function(){ postToOverlay({source:'dsh-annotate-panel', type:'reload'}) })
@@ -248,12 +330,81 @@ body.collapsed .fab{display:inline-flex}
     if(data.source === 'dsh-annotate-overlay'){
       if(data.type==='ready'){ postToOverlay({source:'dsh-annotate-panel', type:'restore', annotations: annotations.slice()}); setCount(); return }
       if(data.type==='changed'){ annotations = Array.isArray(data.annotations)?data.annotations:[]; setCount(); return }
-      if(data.type==='mode'){ var on = data.mode && data.mode!=='idle'; document.getElementById('mark').classList.toggle('on', !!on); return }
+      if(data.type==='mode'){
+        editingMode = data.mode === 'editing'
+        var on = data.mode && data.mode!=='idle'
+        document.getElementById('mark').classList.toggle('on', !editingMode && !!on)
+        document.getElementById('editmode').classList.toggle('on', editingMode)
+        return
+      }
       if(data.type==='send'){ annotations = Array.isArray(data.annotations)?data.annotations:annotations; setCount(); sendToInput(); return }
       return
     }
     if(data.source === 'dsh-annotate-page' && data.type==='navigated' && data.url){ currentUrl = data.url; document.getElementById('url').value=data.url; return }
   })
+
+
+  // ---------- 同源整页模式：页面里的插件浮层直接和我们通信 ----------
+  // 宿主预览地址在独立窗口里整页打开后，overlay 的 parent 就是本页。它问「元素源码」
+  // 或「保存修改」时，我们直接转给宿主 API 完成写盘，再把结果回给浮层。
+  function sourceToOverlay(msg){
+    // 必须用 iframe 的 contentWindow 当来源：overlay 只收 event.source === parent 的消息。
+    if(!frame || !frame.contentWindow) return
+    try { frame.contentWindow.postMessage(Object.assign({ source:'dsh-annotate-panel' }, msg), previewOrigin || location.origin) } catch(e){}
+  }
+  function savedOrigin(){
+    // 宿主写文件时用它来匹配「哪一次预览」，必须是宿主发给本窗口的那个预览地址的 origin
+    // （本页自身的 origin 只是看板宿主，宿主侧没有这次预览的记录）。
+    if (previewProxyOrigin) return previewProxyOrigin
+    try { return new URL(currentUrl).origin } catch(e){ return location.origin }
+  }
+  function askEdit(op, data, token){
+    var payload = {
+      sid: sid,
+      op: op,
+      origin: savedOrigin(),
+      page: data.page || '',
+      outerStart: data.outerStart,
+      outerEnd: data.outerEnd,
+      tag: data.tag || '',
+      text: data.text == null ? '' : data.text,
+      html: data.html == null ? '' : data.html,
+    }
+    api(op === 'delete' ? 'standaloneDelete' : 'standaloneEdit', payload).then(function(r){
+      if (r && r.ok && r.applied) {
+        sourceToOverlay({ type: 'applied', mode: op === 'delete' ? 'delete' : 'html', html: payload.html, delta: r.delta, anchor: r.anchor, token: token })
+        if (op !== 'delete') toast('已写回源文件')
+      } else if (r && r.ok && r.queued) {
+        toast('修改已暂存，回到 DSH 面板后完成')
+      } else {
+        sourceToOverlay({ type: 'edit-failed', code: (r && r.code) || 'writeFailed', token: token })
+        toast('保存失败：' + ((r && r.hint && (r.hint.web || r.hint.desktop)) || (r && r.error) || '未知'))
+      }
+    })
+  }
+  if (!previewOrigin) {
+    // 整页模式下的桥：把「浮层 → 宿主」的消息接起来
+    window.addEventListener('message', function(event){
+      // 预览帧的 origin 是 localhost:<port>，而独立窗口本身是 127.0.0.1:<port>，
+      // 两者不同源：必须按 previewOrigin 校验，且只收本页 iframe 发来的消息。
+      var acceptOrigin = previewOrigin || location.origin
+      if (event.origin !== acceptOrigin || !event.data) return
+      if (frame && frame.contentWindow && event.source !== frame.contentWindow) return
+      var d = event.data
+      if (d.source !== 'dsh-annotate-overlay') return
+      if (d.type === 'dsa-read') {
+        api('readElementSource', { sid: sid, origin: savedOrigin(), page: d.page || '', outerStart: d.outerStart, outerEnd: d.outerEnd, tag: d.tag || '' }).then(function(r){
+          if (r && r.ok) sourceToOverlay({ type:'dsa-source', ok:true, html:r.html, token:d.token, fromPanel:true })
+          else sourceToOverlay({ type:'dsa-source', ok:false, code:(r && r.code) || 'notStatic', token:d.token, fromPanel:true })
+        }).catch(function(){ sourceToOverlay({ type:'dsa-source', ok:false, code:'readFailed', token:d.token, fromPanel:true }) })
+        return
+      }
+      if (d.type === 'dsa-edit') {
+        askEdit(d.mode === 'delete' ? 'delete' : (d.mode === 'html' ? 'html' : 'text'), d, d.token)
+        return
+      }
+    })
+  }
 
   // 初始化
   requestAnimationFrame(function(){
@@ -261,7 +412,13 @@ body.collapsed .fab{display:inline-flex}
     document.body.classList.toggle('collapsed', collapsed)
     curPos = place(collapsed ? fab : dock, curPos)
   })
-  if(initialUrl) openUrl(initialUrl)
+  if(initialUrl) {
+    // 如果当前页面其实是上次整页导航留下的预览页（URL 已不是 standalone 页），
+    // 再带着 initialUrl 走一遍会把预览页当成「待标注页面」，所以这时改用嵌套帧预览，
+    // 这样浮层一定落在本页的 iframe 里。
+    if (location.pathname !== '/__dsh-annotate/standalone') openPreviewFrame(initialUrl)
+    else openUrl(initialUrl)
+  }
   setCount()
 })();
 </script>
